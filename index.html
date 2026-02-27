@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TALK2DB — A Database Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #080c10;
+    --surface: #0d1318;
+    --surface2: #121a22;
+    --border: #1e2d3d;
+    --accent: #00e5ff;
+    --accent2: #7c3aed;
+    --green: #00ff88;
+    --red: #ff4757;
+    --yellow: #ffd32a;
+    --text: #cdd9e5;
+    --muted: #4a5568;
+    --glow: 0 0 20px rgba(0,229,255,0.15);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated grid bg */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 0;
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  header {
+    grid-column: 1 / -1;
+    padding: 24px 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 0;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.4rem;
+    letter-spacing: -0.5px;
+    color: #fff;
+  }
+  .logo span { color: var(--accent); }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* SIDEBAR */
+  aside {
+    border-right: 1px solid var(--border);
+    padding: 24px 20px 24px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .sidebar-section h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .table-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .table-item {
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    color: var(--text);
+    border: 1px solid transparent;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .table-item:hover {
+    background: var(--surface2);
+    border-color: var(--border);
+    color: var(--accent);
+  }
+  .table-item::before { content: '▸'; color: var(--accent); font-size: 0.7rem; }
+
+  .schema-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 0.72rem;
+    color: var(--muted);
+    white-space: pre-wrap;
+    max-height: 200px;
+    overflow-y: auto;
+    line-height: 1.6;
+  }
+
+  .schema-box::-webkit-scrollbar { width: 4px; }
+  .schema-box::-webkit-scrollbar-track { background: transparent; }
+  .schema-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .quick-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .quick-btn {
+    padding: 8px 12px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+  }
+  .quick-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,229,255,0.05);
+  }
+
+  /* MAIN CONTENT */
+  main {
+    padding: 24px 0 24px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    height: calc(100vh - 89px);
+  }
+
+  /* CHAT HISTORY */
+  #chat-history {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: 16px;
+  }
+
+  #chat-history::-webkit-scrollbar { width: 4px; }
+  #chat-history::-webkit-scrollbar-track { background: transparent; }
+  #chat-history::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .msg {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    animation: fadeUp 0.3s ease both;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg-user .bubble {
+    background: linear-gradient(135deg, #1a2744, #12203a);
+    border: 1px solid #2a4a6e;
+    border-radius: 12px 12px 4px 12px;
+    padding: 12px 16px;
+    align-self: flex-end;
+    max-width: 80%;
+    font-size: 0.85rem;
+    color: #a8c8f0;
+  }
+
+  .msg-ai .bubble {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px 12px 12px 12px;
+    padding: 14px 16px;
+    font-size: 0.82rem;
+    line-height: 1.7;
+  }
+
+  .msg-label {
+    font-size: 0.65rem;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 4px;
+  }
+
+  .msg-user .msg-label { text-align: right; }
+
+  /* Intent badge */
+  .intent-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .badge-mcp { background: rgba(124,58,237,0.2); color: var(--accent2); border: 1px solid rgba(124,58,237,0.3); }
+  .badge-sql { background: rgba(0,229,255,0.1); color: var(--accent); border: 1px solid rgba(0,229,255,0.2); }
+  .badge-error { background: rgba(255,71,87,0.15); color: var(--red); border: 1px solid rgba(255,71,87,0.25); }
+  .badge-success { background: rgba(0,255,136,0.1); color: var(--green); border: 1px solid rgba(0,255,136,0.2); }
+
+  /* SQL block */
+  .sql-block {
+    background: #060a0e;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-size: 0.78rem;
+    color: #7dd3fc;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 8px 0;
+    position: relative;
+  }
+
+  .sql-execute-btn {
+    margin-top: 10px;
+    padding: 8px 18px;
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sql-execute-btn:hover {
+    background: rgba(0,229,255,0.1);
+    box-shadow: var(--glow);
+  }
+
+  /* Results table */
+  .result-table-wrap {
+    overflow-x: auto;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    margin-top: 8px;
+  }
+
+  .result-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+  }
+
+  .result-table th {
+    background: var(--surface2);
+    color: var(--accent);
+    padding: 8px 14px;
+    text-align: left;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .result-table td {
+    padding: 7px 14px;
+    border-bottom: 1px solid rgba(30,45,61,0.5);
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .result-table tr:last-child td { border-bottom: none; }
+  .result-table tr:hover td { background: rgba(0,229,255,0.03); }
+
+  .row-count {
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 6px;
+    text-align: right;
+  }
+
+  /* Reasoning block */
+  .reasoning {
+    background: rgba(124,58,237,0.06);
+    border: 1px solid rgba(124,58,237,0.15);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 0.75rem;
+    color: #a78bfa;
+    margin-bottom: 8px;
+  }
+  .reasoning strong { color: #c4b5fd; }
+
+  /* Loader */
+  .loader {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    padding: 12px 0;
+  }
+  .loader-dots span {
+    display: inline-block;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: dotBounce 1.2s infinite ease-in-out;
+  }
+  .loader-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .loader-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes dotBounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+
+  /* INPUT AREA */
+  .input-area {
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+  }
+
+  #user-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    resize: none;
+    min-height: 48px;
+    max-height: 140px;
+    line-height: 1.5;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+  }
+
+  #user-input:focus {
+    border-color: rgba(0,229,255,0.4);
+    box-shadow: 0 0 0 3px rgba(0,229,255,0.06);
+  }
+
+  #user-input::placeholder { color: var(--muted); }
+
+  #send-btn {
+    width: 48px; height: 48px;
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    color: #000;
+    cursor: pointer;
+    font-size: 1.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  #send-btn:hover { background: #00c8e0; box-shadow: var(--glow); }
+  #send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .hint {
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-top: 8px;
+    text-align: center;
+    letter-spacing: 0.5px;
+  }
+
+  /* welcome */
+  .welcome {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 12px;
+    color: var(--muted);
+    padding: 40px;
+  }
+  .welcome-icon {
+    font-size: 2.5rem;
+    filter: grayscale(0.3);
+  }
+  .welcome h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.1rem;
+    color: var(--text);
+    font-weight: 700;
+  }
+  .welcome p { font-size: 0.78rem; line-height: 1.7; max-width: 400px; }
+
+  /* refresh btn */
+  .refresh-btn {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.9rem;
+    padding: 4px;
+    transition: color 0.2s;
+  }
+  .refresh-btn:hover { color: var(--accent); }
+
+  .sidebar-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .sidebar-section-header h3 { margin-bottom: 0; }
+
+  @media (max-width: 768px) {
+    .container { grid-template-columns: 1fr; }
+    aside { display: none; }
+    main { padding: 16px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">Talk2<span>·</span>DB</div>
+    <div class="status-bar">
+      <div class="status-dot"></div>
+      <span>AGENT ONLINE</span>
+      <span style="color: var(--border)">|</span>
+      <span>Mistral-7B + SQLCoder-7B</span>
+    </div>
+  </header>
+
+  <aside>
+    <div class="sidebar-section">
+      <div class="sidebar-section-header">
+        <h3>Tables</h3>
+        <button class="refresh-btn" onclick="loadTables()" title="Refresh">↻</button>
+      </div>
+      <div class="table-list" id="table-list">
+        <div style="font-size:0.72rem; color:var(--muted)">No tables yet</div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>Schema</h3>
+      <div class="schema-box" id="schema-box">No schema loaded</div>
+    </div>
+
+    <div class="sidebar-section">
+      <h3>Quick Prompts</h3>
+      <div class="quick-btns">
+        <button class="quick-btn" onclick="sendQuick('Create a database with users and orders tables')">Create users + orders DB</button>
+        <button class="quick-btn" onclick="sendQuick('Show all tables')">List all tables</button>
+        <button class="quick-btn" onclick="sendQuick('Insert a user named Alice with age 28')">Insert sample user</button>
+        <button class="quick-btn" onclick="sendQuick('Find all users')">SELECT all users</button>
+        <button class="quick-btn" onclick="sendQuick('Show me the top 5 orders by value')">Top 5 orders</button>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="chat-history">
+      <div class="welcome" id="welcome-msg">
+        <div class="welcome-icon">🧠</div>
+        <h2>Multi-LLM SQL Agent</h2>
+        <p>Ask me anything in natural language. I'll decide whether to use the MCP agent for DB management or the Text-to-SQL pipeline for queries.</p>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <textarea id="user-input" placeholder="Ask anything… 'Create a products table' or 'Show orders from last month'" rows="1" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+      <button id="send-btn" onclick="sendMessage()">⮕</button>
+    </div>
+    <div class="hint">Enter to send · Shift+Enter for new line</div>
+  </main>
+</div>
+
+<script>
+const chatHistory = document.getElementById('chat-history');
+const welcomeMsg = document.getElementById('welcome-msg');
+let isLoading = false;
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function sendQuick(text) {
+  document.getElementById('user-input').value = text;
+  sendMessage();
+}
+
+function removeWelcome() {
+  if (welcomeMsg && welcomeMsg.parentNode) {
+    welcomeMsg.remove();
+  }
+}
+
+function appendMsg(role, content) {
+  removeWelcome();
+  const div = document.createElement('div');
+  div.className = `msg msg-${role}`;
+  const label = document.createElement('div');
+  label.className = 'msg-label';
+  label.textContent = role === 'user' ? 'YOU' : 'AGENT';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  if (typeof content === 'string') {
+    bubble.textContent = content;
+  } else {
+    bubble.appendChild(content);
+  }
+  div.appendChild(label);
+  div.appendChild(bubble);
+  chatHistory.appendChild(div);
+  chatHistory.scrollTop = chatHistory.scrollHeight;
+  return bubble;
+}
+
+function showLoader() {
+  removeWelcome();
+  const div = document.createElement('div');
+  div.className = 'msg msg-ai';
+  div.id = 'loader-msg';
+  const label = document.createElement('div');
+  label.className = 'msg-label';
+  label.textContent = 'AGENT';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble loader';
+  bubble.innerHTML = `
+    <div class="loader-dots"><span></span><span></span><span></span></div>
+    <span>Processing request…</span>
+  `;
+  div.appendChild(label);
+  div.appendChild(bubble);
+  chatHistory.appendChild(div);
+  chatHistory.scrollTop = chatHistory.scrollHeight;
+}
+
+function removeLoader() {
+  const l = document.getElementById('loader-msg');
+  if (l) l.remove();
+}
+
+function buildResponseContent(data) {
+  const frag = document.createDocumentFragment();
+
+  // Intent badge
+  const badge = document.createElement('div');
+  if (data.intent === 'mcp') {
+    badge.className = 'intent-badge badge-mcp';
+    badge.textContent = '⚡ MCP AGENT';
+  } else if (data.intent === 'text2sql') {
+    badge.className = 'intent-badge badge-sql';
+    badge.textContent = '🔍 TEXT-TO-SQL';
+  } else if (data.status === 'error') {
+    badge.className = 'intent-badge badge-error';
+    badge.textContent = '✕ ERROR';
+  }
+  frag.appendChild(badge);
+
+  // Error
+  if (data.status === 'error') {
+    const err = document.createElement('div');
+    err.style.cssText = 'color: var(--red); font-size: 0.82rem;';
+    err.textContent = data.message;
+    frag.appendChild(err);
+    return frag;
+  }
+
+  // MCP reasoning
+  if (data._meta) {
+    const r = document.createElement('div');
+    r.className = 'reasoning';
+    r.innerHTML = `<strong>Tool:</strong> ${data._meta.tool} &nbsp;|&nbsp; <strong>Reasoning:</strong> ${data._meta.reasoning || '—'}`;
+    frag.appendChild(r);
+  }
+
+  // SQL ready for execution
+  if (data.status === 'sql_ready') {
+    const sqlBlock = document.createElement('div');
+    sqlBlock.className = 'sql-block';
+    sqlBlock.textContent = data.sql;
+    frag.appendChild(sqlBlock);
+    const btn = document.createElement('button');
+    btn.className = 'sql-execute-btn';
+    btn.innerHTML = '▶ Execute Query';
+    const sqlToRun = data.sql;
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.innerHTML = '⏳ Executing…';
+      try {
+        const res = await fetch('/api/execute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sql: sqlToRun })
+        });
+        const result = await res.json();
+        btn.parentNode.appendChild(renderQueryResult(result));
+        btn.remove();
+        loadTables();
+        loadSchema();
+      } catch (e) {
+        btn.disabled = false;
+        btn.innerHTML = '▶ Execute Query';
+      }
+    };
+    frag.appendChild(btn);
+    return frag;
+  }
+
+  // Success message
+  if (data.message) {
+    const ok = document.createElement('div');
+    ok.className = 'intent-badge badge-success';
+    ok.style.cssText = 'display:block; width:fit-content;';
+    ok.textContent = '✓ ' + data.message;
+    frag.appendChild(ok);
+  }
+
+  // Query results (columns + rows)
+  if (data.columns && data.rows !== undefined) {
+    frag.appendChild(renderQueryResult(data));
+  }
+
+  // Tables list
+  if (data.tables) {
+    const list = document.createElement('div');
+    list.style.cssText = 'display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;';
+    if (data.tables.length === 0) {
+      list.innerHTML = '<span style="color:var(--muted); font-size:0.8rem">No tables found</span>';
+    }
+    data.tables.forEach(t => {
+      const chip = document.createElement('span');
+      chip.style.cssText = 'padding:4px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:20px; font-size:0.75rem; color:var(--accent);';
+      chip.textContent = t;
+      list.appendChild(chip);
+    });
+    frag.appendChild(list);
+  }
+
+  // columns schema (describe_table)
+  if (data.table && data.columns) {
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:0.8rem; color:var(--muted); margin-bottom:6px;';
+    title.textContent = `Schema for table: ${data.table}`;
+    frag.appendChild(title);
+    const tbl = buildTable(['cid','name','type','notnull','pk'], data.columns.map(c => [c.cid, c.name, c.type, c.notnull ? 'NOT NULL' : '', c.pk ? 'PK' : '']));
+    frag.appendChild(tbl);
+  }
+
+  // rows_affected / inserted / deleted / updated
+  const meta = [];
+  if (data.rows_affected !== undefined) meta.push(`Rows affected: ${data.rows_affected}`);
+  if (data.rows_deleted !== undefined) meta.push(`Rows deleted: ${data.rows_deleted}`);
+  if (data.rows_updated !== undefined) meta.push(`Rows updated: ${data.rows_updated}`);
+  if (data.inserted_id !== undefined) meta.push(`Inserted ID: ${data.inserted_id}`);
+  if (meta.length) {
+    const ok = document.createElement('div');
+    ok.className = 'intent-badge badge-success';
+    ok.style.cssText = 'display:block; width:fit-content;';
+    ok.textContent = '✓ ' + meta.join(' · ');
+    frag.appendChild(ok);
+  }
+
+  return frag;
+}
+
+function renderQueryResult(data) {
+  const wrap = document.createElement('div');
+  if (data.status === 'error') {
+    wrap.style.cssText = 'color:var(--red); font-size:0.82rem; margin-top:8px;';
+    wrap.textContent = '✕ ' + data.message;
+    return wrap;
+  }
+  if (data.columns && data.rows !== undefined) {
+    const tblWrap = buildTable(data.columns, data.rows);
+    wrap.appendChild(tblWrap);
+    const count = document.createElement('div');
+    count.className = 'row-count';
+    count.textContent = `${data.count} row(s) returned`;
+    wrap.appendChild(count);
+  }
+  if (data.rows_affected !== undefined) {
+    wrap.className = 'intent-badge badge-success';
+    wrap.style.cssText = 'display:block; width:fit-content; margin-top:8px;';
+    wrap.textContent = `✓ Rows affected: ${data.rows_affected}`;
+  }
+  return wrap;
+}
+
+function buildTable(columns, rows) {
+  const wrap = document.createElement('div');
+  wrap.className = 'result-table-wrap';
+  const table = document.createElement('table');
+  table.className = 'result-table';
+  const thead = document.createElement('thead');
+  const trh = document.createElement('tr');
+  columns.forEach(col => {
+    const th = document.createElement('th');
+    th.textContent = col;
+    trh.appendChild(th);
+  });
+  thead.appendChild(trh);
+  table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  rows.forEach(row => {
+    const tr = document.createElement('tr');
+    row.forEach(val => {
+      const td = document.createElement('td');
+      td.textContent = val === null ? 'NULL' : val;
+      if (val === null) td.style.color = 'var(--muted)';
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+async function sendMessage() {
+  if (isLoading) return;
+  const input = document.getElementById('user-input');
+  const message = input.value.trim();
+  if (!message) return;
+
+  input.value = '';
+  input.style.height = 'auto';
+  isLoading = true;
+  document.getElementById('send-btn').disabled = true;
+
+  appendMsg('user', message);
+  showLoader();
+
+  try {
+    const res = await fetch('/api/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message })
+    });
+    const data = await res.json();
+    removeLoader();
+    const content = buildResponseContent(data);
+    appendMsg('ai', content);
+    loadTables();
+    loadSchema();
+  } catch (e) {
+    removeLoader();
+    const frag = document.createDocumentFragment();
+    const err = document.createElement('div');
+    err.style.cssText = 'color:var(--red);';
+    err.textContent = 'Network error: ' + e.message;
+    frag.appendChild(err);
+    appendMsg('ai', frag);
+  }
+
+  isLoading = false;
+  document.getElementById('send-btn').disabled = false;
+  input.focus();
+}
+
+async function loadTables() {
+  try {
+    const res = await fetch('/api/tables');
+    const data = await res.json();
+    const list = document.getElementById('table-list');
+    if (data.tables && data.tables.length > 0) {
+      list.innerHTML = data.tables.map(t =>
+        `<div class="table-item" onclick="sendQuick('Describe the ${t} table')">${t}</div>`
+      ).join('');
+    } else {
+      list.innerHTML = '<div style="font-size:0.72rem; color:var(--muted)">No tables yet</div>';
+    }
+  } catch(e) {}
+}
+
+async function loadSchema() {
+  try {
+    const res = await fetch('/api/schema');
+    const data = await res.json();
+    const box = document.getElementById('schema-box');
+    box.textContent = data.schema || 'No schema loaded';
+  } catch(e) {}
+}
+
+// Init
+loadTables();
+loadSchema();
+document.getElementById('user-input').focus();
+</script>
+</body>
+</html>
